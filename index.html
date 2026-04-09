@@ -1,41 +1,113 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <title>شجرة العائلة - الإصدار المعتمد</title>
-    <script src="https://d3js.org/d3.v7.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700&display=swap" rel="stylesheet">
-    <style>
-        body { margin: 0; background: #fdfcf0; overflow: hidden; font-family: 'Cairo', sans-serif; }
-        .link { fill: none; stroke-width: 1.2px; stroke-opacity: 0.25; }
-        circle { stroke: #fff; stroke-width: 1px; }
-        text { font-size: 10px; font-weight: 700; paint-order: stroke; stroke: #fdfcf0; stroke-width: 2.5px; }
-        #tree-canvas { cursor: grab; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>شجرة العائلة - نظام الغوص الذكي</title>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&display=swap" rel="stylesheet">
+
+<style>
+    :root {
+        --bg-color-center: #ffffff;
+        --bg-color-edge: #f1f8e9;
+        --primary-red: #ff1744;
+        --dark-blue: #2c3e50;
+        --gold-color: #b8860b;
+    }
+
+    body {
+        margin: 0; background: radial-gradient(circle at center, var(--bg-color-center) 0%, var(--bg-color-edge) 100%);
+        font-family: 'Cairo', sans-serif; display: flex; flex-direction: column; height: 100vh; width: 100vw; overflow: hidden;
+    }
+
+    .header-bar {
+        background: var(--dark-blue); padding: 15px 20px;
+        display: flex; flex-direction: column; align-items: center; gap: 12px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.2); z-index: 1000;
+    }
+
+    .header-bar h2 { margin: 0; color: #fff; font-size: 1.2rem; }
+
+    .search-wrapper { position: relative; width: 100%; max-width: 600px; display: flex; gap: 8px; }
+
+    #search { flex-grow: 1; padding: 10px 15px; border-radius: 10px; border: none; outline: none; font-family: 'Cairo'; font-size: 16px; }
+
+    #search-btn { background: var(--primary-red); color: white; border: none; padding: 0 25px; border-radius: 10px; cursor: pointer; font-family: 'Cairo'; font-weight: bold; }
+
+    /* زر العودة الذكي */
+    #back-btn {
+        display: none; position: absolute; top: 130px; left: 20px;
+        background: var(--dark-blue); color: white; border: none;
+        padding: 10px 20px; border-radius: 50px; cursor: pointer;
+        font-family: 'Cairo'; font-weight: bold; z-index: 1100;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.2); transition: 0.3s;
+    }
+    #back-btn:hover { background: var(--primary-red); }
+
+    .stats-panel {
+        position: absolute; top: 130px; right: 20px;
+        background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px);
+        padding: 12px; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+        z-index: 900; border: 1px solid rgba(255,255,255,0.3); min-width: 160px;
+    }
+
+    .stat-label { font-size: 11px; color: #757575; display: block; }
+    .stat-value { font-size: 16px; color: var(--dark-blue); font-weight: 800; }
+
+    .tree-wrapper { flex-grow: 1; width: 100%; height: 100%; position: relative; overflow: hidden; }
+    #tree-container { width: 100%; height: 100%; background-image: radial-gradient(#e0e0e0 0.8px, transparent 0.8px); background-size: 20px 20px; }
+
+    .ancestor-box { fill: #fff; stroke: var(--gold-color); stroke-width: 3px; rx: 10; }
+    .ancestor-text { font-size: 18px !important; font-weight: 900 !important; fill: var(--gold-color) !important; }
+
+    .link { fill: none; stroke-width: 2px; stroke-opacity: 0.2; transition: 0.8s; }
+    .highlight-link { stroke: var(--primary-red) !important; stroke-width: 6px !important; stroke-opacity: 1 !important; }
+    circle { stroke: #fff; stroke-width: 1px; transition: 0.4s; cursor: pointer; }
+    .highlight-node circle { fill: var(--primary-red) !important; r: 7px !important; }
+    text { font-size: 11px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 3px; cursor: pointer; fill: #444; transition: 0.4s; }
+    .highlight-text { font-size: 16px !important; font-weight: 800 !important; fill: #000 !important; }
+</style>
 </head>
+
 <body>
-<div id="tree-canvas"></div>
+
+<div class="header-bar">
+    <h2 id="tree-title">شجرة العائلة</h2>
+    <div class="search-wrapper">
+        <input id="search" type="text" placeholder="ابحث بالنسب (مثال: طه محمد)..." autocomplete="off">
+        <button id="search-btn">بحث</button>
+    </div>
+</div>
+
+<button id="back-btn" onclick="renderMainTree()">🔙 العودة للشجرة الكبرى</button>
+
+<div class="stats-panel">
+    <div class="stat-item">
+        <span id="stat-title" class="stat-label">العدد الكلي للأسماء</span>
+        <span id="total-count" class="stat-value">...</span>
+    </div>
+</div>
+
+<div class="tree-wrapper">
+    <div id="tree-container"></div>
+</div>
 
 <script>
 const csvURL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRKMKfrm_dIsQtjdEj1ZkdrS_lXimyxN4zcAI9uTDBHTBwJaRH52NMwt2MjhaR__b2lIvvR7Jb-mgdQ/pub?output=csv";
+const colors = ["#2e7d32", "#ef6c00", "#1565c0"];
+const container = document.getElementById('tree-container');
+let fullDataRoot; // لحفظ البيانات الأصلية كاملة
 
-// الألوان المتفق عليها
-const cycleColors = ["#2e7d32", "#ef6c00", "#1565c0"]; 
-
-const width = window.innerWidth;
-const height = window.innerHeight;
-
-const svg = d3.select("#tree-canvas").append("svg")
-    .attr("width", width).attr("height", height)
-    .call(d3.zoom().scaleExtent([0.1, 4]).on("zoom", (e) => g.attr("transform", e.transform)));
-
+const zoomBehavior = d3.zoom().scaleExtent([0.05, 10]).on("zoom", e => g.attr("transform", e.transform));
+const svg = d3.select("#tree-container").append("svg").attr("width", "100%").attr("height", "100%").call(zoomBehavior);
 const g = svg.append("g");
 
 function parseCSVToTree(data) {
-    const root = { name: "الجد الأكبر", children: [] };
+    const root = { name: "الجد", children: [] };
     data.forEach(row => {
         const levels = Object.values(row).map(v => v?.trim()).filter(v => v);
-        if (levels.length === 0) return;
         let current = root;
         levels.forEach((name, i) => {
             if (i === 0) { root.name = name; return; }
@@ -47,65 +119,100 @@ function parseCSVToTree(data) {
     return root;
 }
 
-d3.text(csvURL).then(text => {
-    const rows = d3.csvParseRows(text);
-    const treeData = parseCSVToTree(rows);
-    const root = d3.hierarchy(treeData);
+// دالة الرسم الأساسية التي يمكن استدعاؤها لأي فرع
+function drawTree(hierarchyRoot, isSubTree = false) {
+    g.selectAll("*").remove(); // مسح الشجرة الحالية
 
-    // نظام فصل الأسماء: يعطي مسافة أكبر بين "الأوراق" اللي ما عندها أبناء
-    const treeLayout = d3.cluster()
-        .size([280, 150]) 
-        .separation((a, b) => (a.parent == b.parent ? 1.5 : 2.5));
+    const allNodes = hierarchyRoot.descendants();
+    
+    // تحديث الإحصائيات
+    document.getElementById("total-count").textContent = allNodes.length + " شخص";
+    document.getElementById("stat-title").textContent = isSubTree ? `أحفاد ${hierarchyRoot.data.name}` : "العدد الكلي للأسماء";
+    document.getElementById("back-btn").style.display = isSubTree ? "block" : "none";
+    document.getElementById("tree-title").textContent = isSubTree ? `ذرية ${hierarchyRoot.data.name}` : "شجرة العائلة";
 
-    treeLayout(root);
-
-    // موازنة المسافات: زيادة طول غصن الجيل الأخير لفك التداخل
-    root.descendants().forEach(d => {
-        d.y = d.depth * 160; 
-        if (!d.children) d.y += 30; 
+    // بناء النسب للبحث
+    allNodes.forEach(d => {
+        let fullName = []; let curr = d;
+        while(curr) { fullName.push(curr.data.name); curr = curr.parent; }
+        d.fullLineage = fullName.join(" ");
     });
 
-    // رسم الأغصان
-    g.selectAll(".link")
-        .data(root.links())
-        .enter().append("path")
-        .attr("class", "link")
-        .attr("stroke", d => cycleColors[d.target.depth % cycleColors.length])
-        .attr("d", d3.linkRadial()
-            .angle(d => (d.x - 140) * Math.PI / 180)
-            .radius(d => d.y));
+    const treeLayout = d3.cluster().size([360, 1]).separation((a, b) => 3);
+    treeLayout(hierarchyRoot);
 
-    // رسم العقد
-    const node = g.selectAll(".node")
-        .data(root.descendants())
-        .enter().append("g")
-        .attr("transform", d => `rotate(${d.x - 230}) translate(${d.y},0)`);
+    allNodes.forEach(d => {
+        d.y = d.depth * 220;
+        const angle = (d.x - 90) * Math.PI / 180;
+        d.cartesianX = d.y * Math.cos(angle);
+        d.cartesianY = d.y * Math.sin(angle);
+    });
 
-    // إضافة النقطة فقط لمن لديه أولاد
-    node.filter(d => d.children)
-        .append("circle")
-        .attr("r", 3.5)
-        .attr("cx", d => {
-            let angle = d.x - 230;
-            return (angle > 90 || angle < -90) ? -10 : 10;
-        })
-        .attr("fill", d => cycleColors[d.depth % cycleColors.length]);
+    const links = g.selectAll(".link").data(hierarchyRoot.links()).enter().append("path").attr("class", "link")
+        .attr("stroke", d => colors[d.target.depth % colors.length])
+        .attr("d", d3.linkRadial().angle(d => (d.x * Math.PI / 180)).radius(d => d.y));
 
-    // إضافة الأسماء
-    node.append("text")
-        .attr("dy", "0.31em")
-        .attr("text-anchor", d => {
-            let angle = d.x - 230;
-            return (angle > 90 || angle < -90) ? "start" : "end";
-        })
-        .attr("transform", d => {
-            let angle = d.x - 230;
-            return (angle > 90 || angle < -90) ? "rotate(180)" : null;
-        })
-        .style("fill", d => cycleColors[d.depth % cycleColors.length])
-        .text(d => d.data.name);
+    const node = g.selectAll(".node").data(allNodes).enter().append("g").attr("class", "node")
+        .attr("transform", d => `rotate(${d.x - 90}) translate(${d.y},0)`);
 
-    svg.call(d3.zoom().transform, d3.zoomIdentity.translate(width/2, height/2).scale(0.6));
+    node.each(function(d) {
+        const el = d3.select(this);
+        if (d.depth === 0) {
+            el.append("rect").attr("class", "ancestor-box").attr("x", -70).attr("y", -25).attr("width", 140).attr("height", 50).attr("transform", `rotate(${90 - d.x})`);
+            el.append("text").attr("class", "ancestor-text").attr("dy", "0.35em").attr("text-anchor", "middle").attr("transform", `rotate(${90 - d.x})`).text(d.data.name);
+        } else {
+            el.append("circle").attr("r", 6).attr("fill", colors[d.depth % colors.length]);
+            el.append("text").attr("dy", "0.31em").attr("text-anchor", d => (d.x < 180 ? "start" : "end")).attr("transform", d => (d.x >= 180 ? "rotate(180)" : null)).text(d.data.name);
+        }
+    });
+
+    // أحداث النقر
+    node.on("click", (event, d) => { highlightPath(d, links, node); zoomToNode(d); event.stopPropagation(); });
+    
+    // النقر المزدوج للغوص
+    node.on("dblclick", (event, d) => {
+        if (d.children) {
+            const subHierarchy = d3.hierarchy(d.data);
+            drawTree(subHierarchy, true);
+        }
+        event.stopPropagation();
+    });
+
+    resetZoom();
+}
+
+function renderMainTree() {
+    drawTree(d3.hierarchy(fullDataRoot), false);
+}
+
+d3.text(csvURL).then(text => {
+    const rows = d3.csvParseRows(text);
+    fullDataRoot = parseCSVToTree(rows);
+    renderMainTree();
+});
+
+// وظائف مساعدة
+function highlightPath(targetNode, links, node) {
+    let lineage = []; let curr = targetNode;
+    while (curr) { lineage.push(curr); curr = curr.parent; }
+    links.classed("highlight-link", l => lineage.includes(l.target) && lineage.includes(l.source));
+    node.classed("highlight-node", n => lineage.includes(n));
+    d3.selectAll("text").classed("highlight-text", n => lineage.includes(n));
+}
+
+function zoomToNode(target) {
+    const w = container.clientWidth; const h = container.clientHeight;
+    svg.transition().duration(1000).call(zoomBehavior.transform, d3.zoomIdentity.translate(w/2 - target.cartesianX*1.2, h/2 - target.cartesianY*1.2).scale(1.2));
+}
+
+function resetZoom() {
+    svg.transition().duration(750).call(zoomBehavior.transform, d3.zoomIdentity.translate(container.clientWidth/2, container.clientHeight/2).scale(0.45));
+}
+
+svg.on("click", () => {
+    d3.selectAll(".link").classed("highlight-link", false);
+    d3.selectAll(".node").classed("highlight-node", false);
+    d3.selectAll("text").classed("highlight-text", false);
 });
 </script>
 </body>

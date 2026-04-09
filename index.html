@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>شجرة العائلة - الإصدار المعتمد</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700&display=swap" rel="stylesheet">
+    <style>
+        body { margin: 0; background: #fdfcf0; overflow: hidden; font-family: 'Cairo', sans-serif; }
+        .link { fill: none; stroke-width: 1.2px; stroke-opacity: 0.25; }
+        circle { stroke: #fff; stroke-width: 1px; }
+        text { font-size: 10px; font-weight: 700; paint-order: stroke; stroke: #fdfcf0; stroke-width: 2.5px; }
+        #tree-canvas { cursor: grab; }
+    </style>
+</head>
+<body>
+<div id="tree-canvas"></div>
+
+<script>
+const csvURL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRKMKfrm_dIsQtjdEj1ZkdrS_lXimyxN4zcAI9uTDBHTBwJaRH52NMwt2MjhaR__b2lIvvR7Jb-mgdQ/pub?output=csv";
+
+// الألوان المتفق عليها
+const cycleColors = ["#2e7d32", "#ef6c00", "#1565c0"]; 
+
+const width = window.innerWidth;
+const height = window.innerHeight;
+
+const svg = d3.select("#tree-canvas").append("svg")
+    .attr("width", width).attr("height", height)
+    .call(d3.zoom().scaleExtent([0.1, 4]).on("zoom", (e) => g.attr("transform", e.transform)));
+
+const g = svg.append("g");
+
+function parseCSVToTree(data) {
+    const root = { name: "الجد الأكبر", children: [] };
+    data.forEach(row => {
+        const levels = Object.values(row).map(v => v?.trim()).filter(v => v);
+        if (levels.length === 0) return;
+        let current = root;
+        levels.forEach((name, i) => {
+            if (i === 0) { root.name = name; return; }
+            let child = current.children.find(c => c.name === name);
+            if (!child) { child = { name, children: [] }; current.children.push(child); }
+            current = child;
+        });
+    });
+    return root;
+}
+
+d3.text(csvURL).then(text => {
+    const rows = d3.csvParseRows(text);
+    const treeData = parseCSVToTree(rows);
+    const root = d3.hierarchy(treeData);
+
+    // نظام فصل الأسماء: يعطي مسافة أكبر بين "الأوراق" اللي ما عندها أبناء
+    const treeLayout = d3.cluster()
+        .size([280, 150]) 
+        .separation((a, b) => (a.parent == b.parent ? 1.5 : 2.5));
+
+    treeLayout(root);
+
+    // موازنة المسافات: زيادة طول غصن الجيل الأخير لفك التداخل
+    root.descendants().forEach(d => {
+        d.y = d.depth * 160; 
+        if (!d.children) d.y += 30; 
+    });
+
+    // رسم الأغصان
+    g.selectAll(".link")
+        .data(root.links())
+        .enter().append("path")
+        .attr("class", "link")
+        .attr("stroke", d => cycleColors[d.target.depth % cycleColors.length])
+        .attr("d", d3.linkRadial()
+            .angle(d => (d.x - 140) * Math.PI / 180)
+            .radius(d => d.y));
+
+    // رسم العقد
+    const node = g.selectAll(".node")
+        .data(root.descendants())
+        .enter().append("g")
+        .attr("transform", d => `rotate(${d.x - 230}) translate(${d.y},0)`);
+
+    // إضافة النقطة فقط لمن لديه أولاد
+    node.filter(d => d.children)
+        .append("circle")
+        .attr("r", 3.5)
+        .attr("cx", d => {
+            let angle = d.x - 230;
+            return (angle > 90 || angle < -90) ? -10 : 10;
+        })
+        .attr("fill", d => cycleColors[d.depth % cycleColors.length]);
+
+    // إضافة الأسماء
+    node.append("text")
+        .attr("dy", "0.31em")
+        .attr("text-anchor", d => {
+            let angle = d.x - 230;
+            return (angle > 90 || angle < -90) ? "start" : "end";
+        })
+        .attr("transform", d => {
+            let angle = d.x - 230;
+            return (angle > 90 || angle < -90) ? "rotate(180)" : null;
+        })
+        .style("fill", d => cycleColors[d.depth % cycleColors.length])
+        .text(d => d.data.name);
+
+    svg.call(d3.zoom().transform, d3.zoomIdentity.translate(width/2, height/2).scale(0.6));
+});
+</script>
+</body>
+</html>
